@@ -6,6 +6,7 @@ import {
   mat4FromTRS, mat4Mul, quatFromAxisAngle, quatRotateVec, vAdd,
 } from '../math/vec3.js';
 import { FLAP_STEPS } from './aerodynamics.js';
+import { getTerrainHeight, isOnRunway, AIRFIELD_ELEV } from '../world/terrain.js';
 
 export function buildKestrelAirframe(renderer) {
   const white = [0.93, 0.95, 0.98];
@@ -102,22 +103,35 @@ export function buildKestrelAirframe(renderer) {
   const propBlurMb = new MeshBuilder();
   propBlurMb.addTorusZ(0.76, 0.36, 20, 6, [0.86, 0.92, 0.98], [0.76, 0.84, 0.92]);
 
-  // Retractable tricycle landing gear
+  // Retractable tricycle landing gear with sculpted oleo struts, hubs & rounded rubber tires
   const gearMb = new MeshBuilder();
-  // Nose gear
-  gearMb.addBox(0, -1.05, -3.1, 0.14, 1.2, 0.14, darkMetal);
-  gearMb.addBox(0, -1.72, -3.1, 0.26, 0.56, 0.56, tire);
-  // Main wheels under nacelles
+  const chrome = [0.76, 0.80, 0.85];
+  // Nose gear + oleo strut + rounded tire
+  gearMb.addCylinderY(0, -1.72, -0.46, -3.1, 0.08, 0.09, 8, darkMetal);
+  gearMb.addCylinderY(0, -1.60, -1.22, -3.1, 0.06, 0.06, 8, chrome);
+  gearMb.addEllipsoid(0, -1.74, -3.1, 0.14, 0.30, 0.30, 8, 12, tire, tire);
+  gearMb.addEllipsoid(0, -1.74, -3.1, 0.15, 0.14, 0.14, 6, 10, chrome, chrome);
+  // Main landing gear under nacelles with diagonal drag braces & rounded tires
   for (const gx of [-2.25, 2.25]) {
-    gearMb.addBox(gx, -0.88, -0.55, 0.18, 1.45, 0.18, darkMetal);
-    gearMb.addBox(gx, -1.68, -0.55, 0.34, 0.72, 0.72, tire);
+    gearMb.addCylinderY(gx, -1.68, -0.22, -0.55, 0.10, 0.11, 8, darkMetal);
+    gearMb.addCylinderY(gx, -1.56, -1.16, -0.55, 0.075, 0.075, 8, chrome);
+    gearMb.addBox(gx * 0.72, -0.68, -0.55, 1.05, 0.08, 0.10, darkMetal);
+    gearMb.addEllipsoid(gx, -1.70, -0.55, 0.18, 0.36, 0.36, 8, 12, tire, tire);
+    gearMb.addEllipsoid(gx, -1.70, -0.55, 0.19, 0.17, 0.17, 6, 10, chrome, chrome);
   }
+
+  // Projected ground-contact aircraft shadow silhouette (soft wing + fuselage footprint)
+  const shadowMb = new MeshBuilder();
+  const shCol = [0.02, 0.03, 0.05];
+  shadowMb.addBox(0, 0, -0.1, 1.7, 0.04, 8.6, shCol);
+  shadowMb.addBox(0, 0, -0.45, 12.6, 0.04, 1.9, shCol);
+  shadowMb.addBox(0, 0, 4.1, 4.4, 0.04, 1.1, shCol);
 
   // Wingtip contrail / smoke puff unit
   const trailPuffMb = new MeshBuilder();
-  trailPuffMb.addBox(0, 0, 0, 1.0, 1.0, 1.0, [0.95, 0.97, 1.0]);
+  trailPuffMb.addEllipsoid(0, 0, 0, 0.55, 0.55, 0.55, 6, 8, [0.95, 0.97, 1.0], [0.85, 0.90, 0.96]);
   const smokePuffMb = new MeshBuilder();
-  smokePuffMb.addBox(0, 0, 0, 1.4, 1.4, 1.4, [0.36, 0.38, 0.42]);
+  smokePuffMb.addEllipsoid(0, 0, 0, 0.85, 0.75, 0.85, 6, 8, [0.58, 0.62, 0.66], [0.32, 0.36, 0.40]);
 
   return {
     body: renderer.uploadMesh(bodyMb.toMeshData()),
@@ -132,6 +146,7 @@ export function buildKestrelAirframe(renderer) {
     prop: renderer.uploadMesh(propMb.toMeshData()),
     propBlur: renderer.uploadMesh(propBlurMb.toMeshData()),
     gear: renderer.uploadMesh(gearMb.toMeshData()),
+    shadow: renderer.uploadMesh(shadowMb.toMeshData()),
     trailPuff: renderer.uploadMesh(trailPuffMb.toMeshData()),
     smokePuff: renderer.uploadMesh(smokePuffMb.toMeshData()),
   };
@@ -243,5 +258,17 @@ export function renderKestrelAirframe(renderer, airframe, physics, time) {
   // Retractable landing gear
   if (physics.gearDown) {
     renderer.drawSolid(airframe.gear, baseModel);
+  }
+
+  // Dynamic ground-contact shadow when flying low or rolling on runway (anchors aircraft firmly to tarmac)
+  const terrainY = getTerrainHeight(physics.pos[0], physics.pos[2]);
+  const groundY = isOnRunway(physics.pos[0], physics.pos[2]) ? AIRFIELD_ELEV + 0.42 : Math.max(0.08, terrainY + 0.14);
+  const heightAbove = physics.pos[1] - groundY;
+  if (heightAbove > 0.2 && heightAbove < 55) {
+    const t = Math.max(0, 1 - heightAbove / 55);
+    const yawQ = quatFromAxisAngle([0, 1, 0], -(physics.telemetry.headingDeg * Math.PI) / 180);
+    const sc = 1.0 + (1 - t) * 0.45;
+    const shModel = mat4FromTRS([physics.pos[0], groundY, physics.pos[2]], yawQ, [sc, 1, sc]);
+    renderer.drawSolid(airframe.shadow, shModel, { alpha: 0.48 * t * t, depthWrite: false });
   }
 }

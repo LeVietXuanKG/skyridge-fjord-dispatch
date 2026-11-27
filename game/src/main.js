@@ -249,44 +249,44 @@ class SkyridgeGame {
       this.startMission(0);
       this.targets.activeGateIdx = 4;
       for (let i = 0; i < 4; i++) this.targets.gates[i].passed = true;
-      // Framed cleanly on 3.2-degree glideslope (2 WHITE + 2 RED PAPI) with full RWY 09, tower, hangar & ring visible
+      // Framed cleanly on exact 3.0-degree PAPI glideslope (2 WHITE + 2 RED) with full RWY 09, tower, lighthouse & ring
       this.physics.reset({
-        pos: [-645, 50, 18],
+        pos: [-705, 36.2, 16],
         headingDeg: 86,
-        pitchDeg: -2.8,
-        rollDeg: -9,
-        speedKt: 128,
-        throttle: 0.62,
+        pitchDeg: -2.6,
+        rollDeg: -8,
+        speedKt: 124,
+        throttle: 0.60,
         flapIdx: 1,
         gearDown: true,
         fuel: 78,
         hull: 100,
         windKt: 6,
       });
-      this.physics.controlVisual = { pitch: 0.14, roll: -0.28, yaw: -0.08 };
+      this.physics.controlVisual = { pitch: 0.14, roll: -0.26, yaw: -0.08 };
       this.camera.setMode('CHASE');
-      for (let i = 0; i < 18; i++) this.trails.update(0.04, this.physics);
+      for (let i = 0; i < 20; i++) this.trails.update(0.04, this.physics);
       this.simTime = 14.2;
       this.shotFrozen = true;
     } else if (shotName === 'cockpit') {
       this.startMission(0);
-      this.targets.activeGateIdx = 2;
-      this.targets.gates[0].passed = true;
-      this.targets.gates[1].passed = true;
+      this.targets.activeGateIdx = 3;
+      for (let i = 0; i < 3; i++) this.targets.gates[i].passed = true;
+      // Thrilling cockpit approach past the Suspension Bridge on exact 3.0° glideslope (2W + 2R PAPI, GS ON!)
       this.physics.reset({
-        pos: [-1145, 98, -12],
+        pos: [-860, 44.5, -5],
         headingDeg: 89,
-        pitchDeg: -2.2,
-        rollDeg: -5,
-        speedKt: 144,
-        throttle: 0.72,
-        flapIdx: 0,
-        gearDown: false,
-        fuel: 84,
+        pitchDeg: -2.5,
+        rollDeg: -4,
+        speedKt: 132,
+        throttle: 0.64,
+        flapIdx: 1,
+        gearDown: true,
+        fuel: 82,
         hull: 100,
         windKt: 6,
       });
-      this.physics.controlVisual = { pitch: 0.08, roll: -0.22, yaw: 0 };
+      this.physics.controlVisual = { pitch: 0.08, roll: -0.18, yaw: 0 };
       this.camera.setMode('COCKPIT');
       this.simTime = 8.4;
       this.shotFrozen = true;
@@ -294,41 +294,43 @@ class SkyridgeGame {
       this.startMission(1);
       this.targets.activeGateIdx = 0;
       const g0 = this.targets.gates[0];
-      const stormX = -925;
-      const stormZ = -630;
-      const stormY = Math.max(g0.y + 8, getTerrainHeight(stormX, stormZ) + 74);
+      const stormX = -960;
+      const stormZ = -520;
+      const stormY = Math.max(g0.y + 12, getTerrainHeight(stormX, stormZ) + 66);
       this.physics.reset({
         pos: [stormX, stormY, stormZ],
-        headingDeg: 36,
-        pitchDeg: -2.0,
-        rollDeg: 18,
-        speedKt: 146,
-        throttle: 0.78,
+        headingDeg: 28,
+        pitchDeg: -1.6,
+        rollDeg: 21,
+        speedKt: 144,
+        throttle: 0.80,
         flapIdx: 0,
         gearDown: false,
-        fuel: 62,
-        hull: 91,
-        windKt: 16,
+        fuel: 46,
+        hull: 82,
+        windKt: 18,
       });
-      this.physics.telemetry.gLoad = 1.8;
-      this.physics.controlVisual = { pitch: 0.22, roll: 0.45, yaw: 0.1 };
+      this.physics.telemetry.gLoad = 1.9;
+      this.physics.controlVisual = { pitch: 0.22, roll: 0.48, yaw: 0.12 };
       const outY = getTerrainHeight(-650, -1120);
-      this.targets.crates.push({ pos: [-665, outY + 42, -1090], vel: [0, -8, 0], landed: false });
+      this.targets.crates.push({ pos: [-660, outY + 46, -1085], vel: [0, -8, 0], landed: false });
+      this.pushToast('CROSSWIND 18 KT · DROP ZONE 0.34 NM [SPACE]', 'warn', 99);
       this.camera.setMode('CHASE');
-      for (let i = 0; i < 20; i++) this.trails.update(0.04, this.physics);
+      for (let i = 0; i < 22; i++) this.trails.update(0.04, this.physics);
       this.simTime = 22.6;
       this.shotFrozen = true;
     } else if (shotName === 'debrief') {
       this.startMission(0);
       for (const g of this.targets.gates) g.passed = true;
       this.targets.activeGateIdx = this.targets.gates.length;
+      // Plant tires firmly onto Runway 09 tarmac (runway top 8.36 + tire bottom 2.04 = 10.40) with touchdown tire smoke
       this.physics.reset({
-        pos: [-36, AIRFIELD_ELEV + 2.3, 1.4],
+        pos: [-36, AIRFIELD_ELEV + 2.40, 1.1],
         headingDeg: 90,
-        pitchDeg: 0.4,
+        pitchDeg: 0.3,
         rollDeg: 0,
-        speedKt: 14,
-        throttle: 0.12,
+        speedKt: 18,
+        throttle: 0.10,
         flapIdx: 2,
         gearDown: true,
         fuel: 71,
@@ -337,13 +339,18 @@ class SkyridgeGame {
         windKt: 6,
       });
       this.physics.touchdownInfo = {
-        sinkFpm: 138,
-        speedKt: 67,
-        offsetM: 1.4,
-        flareDeg: 4.8,
+        sinkFpm: 124,
+        speedKt: 64,
+        offsetM: 1.1,
+        flareDeg: 5.1,
         flareGrade: 'BUTTER',
         onRunway: true,
       };
+      // Seed realistic lingering white tire touchdown smoke puffs behind main gear on Runway 09
+      for (let i = 0; i < 7; i++) {
+        this.trails.points.push({ pos: [-43 - i * 4.2, AIRFIELD_ELEV + 0.75 + i * 0.14, 1.1 - 2.2], age: i * 0.14, maxAge: 1.8, smoke: false, size: 0.95 + i * 0.22 });
+        this.trails.points.push({ pos: [-43 - i * 4.2, AIRFIELD_ELEV + 0.75 + i * 0.14, 1.1 + 2.2], age: i * 0.14, maxAge: 1.8, smoke: false, size: 0.95 + i * 0.22 });
+      }
       this.sortieElapsed = 76.4;
       this.camera.setMode('FLYBY');
       this.showDebrief();
@@ -396,6 +403,26 @@ class SkyridgeGame {
     const summaryEl = document.getElementById('debrief-summary');
     summaryEl.textContent = report.summary;
     summaryEl.classList.toggle('crash', report.isCrash);
+
+    const profileEl = document.getElementById('debrief-profile');
+    if (profileEl) {
+      const td = this.physics.touchdownInfo || { sinkFpm: 124, flareDeg: 5.1 };
+      const stroke = report.isCrash ? '#ff5864' : '#4bf2a1';
+      const pathD = report.isCrash
+        ? 'M 14 14 L 190 28 L 285 62 L 348 64'
+        : 'M 14 14 C 110 24, 210 42, 278 58 C 312 64, 338 64, 466 64';
+      const tdX = report.isCrash ? 285 : 318;
+      profileEl.innerHTML = `
+        <div class="profile-head"><span>FINAL APPROACH &amp; FLARE TELEMETRY (RWY 09)</span><span>${report.isCrash ? 'IMPACT' : `FLARE +${td.flareDeg ?? 5.1}° · -${td.sinkFpm} FPM`}</span></div>
+        <svg viewBox="0 0 480 76" width="100%" height="64" aria-hidden="true">
+          <line x1="14" y1="64" x2="466" y2="64" stroke="#304860" stroke-width="2" />
+          <line x1="14" y1="14" x2="318" y2="64" stroke="rgba(255,190,79,0.4)" stroke-width="1.4" stroke-dasharray="5 4" />
+          <path d="${pathD}" fill="none" stroke="${stroke}" stroke-width="2.6" />
+          <circle cx="${tdX}" cy="64" r="4.5" fill="${stroke}" />
+          <text x="16" y="11" fill="#8fb2cf" font-size="9" font-family="Consolas,monospace">3.0° PAPI GLIDESLOPE</text>
+          <text x="${tdX + 8}" y="56" fill="${stroke}" font-size="9.5" font-weight="bold" font-family="Consolas,monospace">${report.isCrash ? 'IMPACT' : 'TOUCHDOWN'}</text>
+        </svg>`;
+    }
 
     const metricsEl = document.getElementById('debrief-metrics');
     metricsEl.innerHTML = report.metrics
@@ -476,7 +503,6 @@ class SkyridgeGame {
     this.renderer.drawOcean(this.oceanMesh);
     this.renderer.drawSolid(this.treesMesh);
     renderAirfieldScene(this.renderer, this.airfield, this.physics.pos, this.simTime);
-    this.renderer.drawSolid(this.cloudMesh, undefined, { alpha: 0.86, emissive: 0.14, depthWrite: true });
     this.targets.render(this.renderer, this.ringAssets, this.simTime);
     this.trails.render(this.renderer, this.airframe);
 

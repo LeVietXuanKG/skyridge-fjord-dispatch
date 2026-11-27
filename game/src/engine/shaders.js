@@ -67,14 +67,27 @@ void main() {
   col += uSunColor * pow(sunAmt, 48.0) * 0.72;
   col += vec3(1.0, 0.98, 0.90) * smoothstep(0.9980, 0.9994, sunAmt) * 2.2;
 
-  // High-altitude windswept cirrus streaks
-  if (dir.y > 0.03) {
-    vec2 uv = dir.xz / (dir.y + 0.14) * 1.6 + vec2(uTime * 0.003, -uTime * 0.0015);
-    float c1 = fbm(uv * vec2(1.0, 1.9));
-    float c2 = fbm(uv * 3.1 + vec2(3.7, 1.2));
-    float cirrus = smoothstep(0.56, 0.86, c1 * 0.65 + c2 * 0.35) * smoothstep(0.03, 0.22, dir.y);
-    vec3 cloudTint = mix(uHorizonColor * 1.15, vec3(1.0, 0.94, 0.86), 0.5 + 0.5 * pow(sunAmt, 2.0));
-    col = mix(col, cloudTint, cirrus * 0.42);
+  // Multi-layer sunlit cumulus & windswept high cirrus cloud deck
+  if (dir.y > 0.015) {
+    vec2 uvHi = dir.xz / (dir.y + 0.16) * 1.45 + vec2(uTime * 0.0025, -uTime * 0.0012);
+    float c1 = fbm(uvHi * vec2(1.0, 1.8));
+    float c2 = fbm(uvHi * 2.9 + vec2(3.7, 1.2));
+    float cirrus = smoothstep(0.54, 0.85, c1 * 0.62 + c2 * 0.38) * smoothstep(0.02, 0.24, dir.y);
+
+    // Mid-altitude volumetric-look cumulus deck with sunlit tops & cool shadow undersides
+    vec2 uvCu = dir.xz / (dir.y + 0.10) * 0.92 + vec2(uTime * 0.004, 0.002 * uTime);
+    float cuBase = fbm(uvCu + vec2(2.1, -1.7));
+    float cuDetail = fbm(uvCu * 2.4 + vec2(cuBase * 0.8, -cuBase * 0.6));
+    float cuDensity = smoothstep(0.50, 0.78, cuBase * 0.65 + cuDetail * 0.35) * smoothstep(0.02, 0.16, dir.y) * (1.0 - smoothstep(0.55, 0.92, dir.y));
+    float cuSun = fbm(uvCu + normalize(uSunDir).xz * 0.12 + vec2(2.1, -1.7));
+    float cuLit = clamp(0.45 + (cuBase - cuSun) * 2.2 + pow(sunAmt, 3.0) * 0.55, 0.15, 1.0);
+    vec3 cuDark = mix(uZenithColor * 0.55 + vec3(0.14, 0.18, 0.26), uHorizonColor * 0.72, 0.55);
+    vec3 cuBright = mix(vec3(0.96, 0.95, 0.94), uSunColor * 1.18, 0.55);
+    vec3 cuCol = mix(cuDark, cuBright, cuLit);
+
+    vec3 cirrusTint = mix(uHorizonColor * 1.12, vec3(1.0, 0.95, 0.88), 0.55 + 0.45 * pow(sunAmt, 2.0));
+    col = mix(col, cirrusTint, cirrus * 0.32);
+    col = mix(col, cuCol, cuDensity * 0.72);
   }
 
   if (dir.y < 0.0) {
@@ -141,26 +154,35 @@ void main() {
 
   float h = vWorldPos.y;
   float slope = 1.0 - clamp(N.y, 0.0, 1.0);
-  float n1 = detailNoise(vWorldPos.xz * 0.022);
-  float n2 = detailNoise(vWorldPos.xz * 0.095);
-  float n3 = detailNoise(vWorldPos.xz * 0.28);
-  float strata = sin(h * 0.45 + n1 * 5.0) * 0.5 + 0.5;
+  float n1 = detailNoise(vWorldPos.xz * 0.014);
+  float n2 = detailNoise(vWorldPos.xz * 0.052 + vec2(n1 * 2.4, -n1 * 1.9));
+  float n3 = detailNoise(vWorldPos.xz * 0.19 + vec2(n2 * 1.8, n1 * 1.4));
+  float n4 = detailNoise(vWorldPos.xz * 0.52);
+  float rockGrain = n2 * 0.55 + n3 * 0.30 + n4 * 0.15;
 
-  // High-contrast alpine fjord biomes: coastal rock, rich spruce forests, dark basalt cliffs, crisp snow caps
-  vec3 shoreCol = mix(vec3(0.30, 0.29, 0.26), vec3(0.42, 0.39, 0.34), n2);
-  vec3 meadowCol = mix(vec3(0.11, 0.25, 0.12), vec3(0.18, 0.33, 0.14), n1);
-  vec3 spruceCol = mix(vec3(0.04, 0.14, 0.09), vec3(0.09, 0.21, 0.12), n2 * 0.6 + n3 * 0.4);
-  vec3 cliffCol = mix(vec3(0.11, 0.13, 0.17), vec3(0.26, 0.28, 0.31), strata * 0.65 + n2 * 0.35);
-  vec3 snowCol = mix(vec3(0.84, 0.90, 0.98), vec3(0.98, 0.98, 1.0), n2);
+  // Domain-warped micro-normal relief eliminates flat polygonal shading
+  vec3 bump = normalize(vec3((n3 - 0.5) * 0.22, 1.0, (n4 - 0.5) * 0.22));
+  N = normalize(mix(N, normalize(N + bump * 0.32), smoothstep(0.08, 0.45, slope)));
 
-  vec3 albedo = mix(shoreCol, meadowCol, smoothstep(1.2, 8.0, h));
-  albedo = mix(albedo, spruceCol, smoothstep(12.0, 48.0, h) * (0.55 + 0.45 * n2));
-  albedo = mix(albedo, cliffCol, smoothstep(0.14, 0.36, slope));
+  // High-contrast alpine fjord biomes: coastal granite, lush meadows, deep Nordic pine, alpine rock & bright snow
+  vec3 shoreCol = mix(vec3(0.24, 0.25, 0.24), vec3(0.42, 0.39, 0.35), rockGrain);
+  vec3 meadowCol = mix(vec3(0.09, 0.23, 0.10), vec3(0.19, 0.34, 0.13), n1 * 0.6 + n2 * 0.4);
+  vec3 spruceCol = mix(vec3(0.035, 0.125, 0.075), vec3(0.085, 0.20, 0.11), n2 * 0.5 + n3 * 0.5);
+  vec3 cliffCol = mix(vec3(0.13, 0.15, 0.19), vec3(0.32, 0.34, 0.37), rockGrain);
+  vec3 snowCol = mix(vec3(0.84, 0.90, 0.97), vec3(0.99, 0.99, 1.0), n2 * 0.6 + n3 * 0.4);
 
-  float snowLine = 94.0 + n1 * 26.0 + slope * 72.0;
-  float snowMask = smoothstep(snowLine - 14.0, snowLine + 14.0, h) * (1.0 - smoothstep(0.42, 0.66, slope));
+  vec3 albedo = mix(shoreCol, meadowCol, smoothstep(1.4, 9.0, h));
+  albedo = mix(albedo, spruceCol, smoothstep(14.0, 52.0, h) * (0.50 + 0.50 * n2));
+  albedo = mix(albedo, cliffCol, smoothstep(0.15, 0.38, slope));
+
+  // Coastal shoreline foam fringe right at water level (h = 0..1.4m)
+  float shoreFoam = (1.0 - smoothstep(0.0, 1.5, abs(h - 0.35))) * (0.45 + 0.55 * n3);
+  albedo = mix(albedo, vec3(0.82, 0.88, 0.92), shoreFoam * 0.55);
+
+  float snowLine = 92.0 + n1 * 28.0 + slope * 68.0;
+  float snowMask = smoothstep(snowLine - 16.0, snowLine + 16.0, h) * (1.0 - smoothstep(0.40, 0.65, slope));
   albedo = mix(albedo, snowCol, snowMask);
-  albedo *= mix(vec3(1.0), vTint, 0.35);
+  albedo *= mix(vec3(1.0), vTint, 0.28);
 
   // Airfield plateau maintained turf
   float distAirfield = length((vWorldPos.xz - vec2(0.0, 0.0)) * vec2(1.0, 0.38));
@@ -217,37 +239,63 @@ uniform vec3 uZenithColor;
 uniform float uTime;
 uniform float uFogDensity;
 
+float hash21(vec2 p) {
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.5);
+  return fract(p.x * p.y);
+}
+
+float vNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+    mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+
+float waveHeight(vec2 p, float t) {
+  mat2 rot1 = mat2(0.80, -0.60, 0.60, 0.80);
+  mat2 rot2 = mat2(0.36, -0.93, 0.93, 0.36);
+  float h = 0.0;
+  h += vNoise(p * 0.045 + vec2(t * 0.28, -t * 0.19)) * 0.50;
+  h += vNoise(rot1 * p * 0.11 + vec2(-t * 0.42, t * 0.31)) * 0.28;
+  h += vNoise(rot2 * p * 0.27 + vec2(t * 0.65, t * 0.48)) * 0.15;
+  h += vNoise(rot1 * p * 0.64 - vec2(t * 0.85, -t * 0.55)) * 0.07;
+  return h;
+}
+
 void main() {
   vec3 V = normalize(uCamPos - vWorldPos);
   vec3 L = normalize(uSunDir);
   vec2 p = vWorldPos.xz;
+  float dist = length(uCamPos - vWorldPos);
 
-  // Multi-directional fjord chop & micro-ripples
-  float w1 = sin(p.x * 0.08 + p.y * 0.05 + uTime * 1.6);
-  float w2 = cos(p.x * 0.15 - p.y * 0.11 + uTime * 2.1);
-  float w3 = sin(p.x * 0.37 + p.y * 0.29 - uTime * 2.7);
-  float w4 = cos(p.x * 0.72 - p.y * 0.61 + uTime * 3.4);
-  vec3 N = normalize(vec3(
-    w1 * 0.026 + w2 * 0.022 + w3 * 0.018 + w4 * 0.012,
-    1.0,
-    w1 * 0.020 - w2 * 0.025 + w3 * 0.016 - w4 * 0.012
-  ));
+  // Isotropic multi-octave fjord wave normal (eliminates all horizontal zebra banding)
+  float eps = mix(0.6, 2.8, clamp(dist / 1600.0, 0.0, 1.0));
+  float h0 = waveHeight(p, uTime);
+  float hx = waveHeight(p + vec2(eps, 0.0), uTime);
+  float hz = waveHeight(p + vec2(0.0, eps), uTime);
+  float waveAmp = mix(0.46, 0.16, clamp(dist / 1400.0, 0.0, 1.0));
+  vec3 N = normalize(vec3((h0 - hx) * waveAmp / eps * 2.4, 1.0, (h0 - hz) * waveAmp / eps * 2.4));
 
-  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.2);
-  vec3 deepWater = vec3(0.015, 0.085, 0.17);
-  vec3 fjordTeal = vec3(0.035, 0.18, 0.27);
+  float fresnel = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+  vec3 deepWater = vec3(0.012, 0.068, 0.145);
+  vec3 fjordTeal = vec3(0.028, 0.165, 0.245);
   vec3 reflDir = reflect(-V, N);
-  vec3 skyRefl = mix(uHorizonColor * 0.85, uZenithColor * 1.15, clamp(reflDir.y * 2.2, 0.0, 1.0));
+  vec3 skyRefl = mix(uHorizonColor * 0.88, uZenithColor * 1.18, clamp(reflDir.y * 2.1, 0.0, 1.0));
 
   vec3 H = normalize(L + V);
-  float specBroad = pow(max(dot(N, H), 0.0), 56.0) * 0.55;
-  float specSharp = pow(max(dot(N, H), 0.0), 420.0) * 3.4;
+  float specBroad = pow(max(dot(N, H), 0.0), 42.0) * 0.45;
+  float specSharp = pow(max(dot(N, H), 0.0), 340.0) * 3.8;
+  float crestSparkle = smoothstep(0.68, 0.86, h0) * (0.14 + 0.25 * max(dot(N, L), 0.0));
 
-  vec3 baseCol = mix(deepWater, fjordTeal, 0.32 + 0.18 * (w1 * 0.5 + w2 * 0.5));
-  vec3 col = mix(baseCol, skyRefl, clamp(fresnel * 0.78 + 0.08, 0.0, 0.85));
-  col += uSunColor * (specBroad + specSharp);
+  vec3 baseCol = mix(deepWater, fjordTeal, clamp(h0 * 0.85, 0.0, 1.0));
+  vec3 col = mix(baseCol, skyRefl, clamp(fresnel * 0.82 + 0.07, 0.0, 0.88));
+  col += uSunColor * (specBroad + specSharp) + vec3(0.75, 0.86, 0.94) * crestSparkle * 0.22;
 
-  float dist = length(uCamPos - vWorldPos);
   float fog = 1.0 - exp(-max(0.0, dist - 260.0) * uFogDensity * 0.85);
   float sunScatter = pow(max(dot(-V, L), 0.0), 5.0);
   vec3 fogCol = mix(uHorizonColor, uSunColor * 1.05, sunScatter * 0.35);

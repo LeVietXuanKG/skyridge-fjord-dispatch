@@ -6,6 +6,7 @@ import {
   mat4FromTRS, mat4Mul, quatFromAxisAngle, clamp, DEG2RAD,
 } from '../math/vec3.js';
 import { FLAP_STEPS } from './aerodynamics.js';
+import { getTerrainHeight } from '../world/terrain.js';
 
 export class CockpitView {
   constructor(renderer) {
@@ -18,32 +19,35 @@ export class CockpitView {
     this.ctx = this.panelCanvas.getContext('2d');
     this.panelTexture = renderer.createDynamicTexture(this.panelCanvas);
 
-    // Build 3D cockpit shell relative to aircraft origin (pilot eye sits at [0, 0.66, -1.16])
+    // Build sculpted 3D cockpit shell tightly framing the backlit glass-and-dial avionics console
     const shellMb = new MeshBuilder();
-    const dashDark = [0.08, 0.10, 0.13];
-    const dashTrim = [0.14, 0.18, 0.23];
-    const strutCol = [0.11, 0.13, 0.17];
-    const noseHood = [0.13, 0.21, 0.33];
+    const dashDark = [0.07, 0.09, 0.12];
+    const dashLeather = [0.11, 0.13, 0.17];
+    const dashBezel = [0.17, 0.21, 0.26];
+    const strutCol = [0.10, 0.12, 0.16];
+    const noseHood = [0.12, 0.20, 0.32];
     const orangeStripe = [0.96, 0.38, 0.12];
 
-    // Glare shield top lip (sits cleanly ABOVE the glowing MFD panel) & rear backing bulkhead
-    shellMb.addBox(0, 0.455, -2.04, 1.50, 0.045, 0.48, dashDark);
-    shellMb.addBox(0, 0.12, -2.14, 1.48, 0.66, 0.18, dashTrim);
-    shellMb.addBox(0, -0.14, -1.78, 0.34, 0.26, 0.56, dashDark);
-    // Side consoles, lower coaming & solid cabin floor (eliminates any under-dash exterior gap)
-    shellMb.addBox(-0.72, 0.14, -1.62, 0.14, 0.58, 1.18, dashDark);
-    shellMb.addBox(0.72, 0.14, -1.62, 0.14, 0.58, 1.18, dashDark);
-    shellMb.addBox(0, -0.24, -1.68, 1.56, 0.24, 1.25, [0.06, 0.08, 0.11]);
+    // Sculpted glare-shield overhang brow + backing bulkhead strictly BEHIND the MFD quad (zero occlusion!)
+    shellMb.addBox(0, 0.458, -1.96, 1.56, 0.048, 0.40, dashLeather);
+    shellMb.addBox(0, 0.486, -1.88, 1.38, 0.016, 0.18, dashBezel);
+    shellMb.addBox(0, 0.08, -2.06, 1.56, 0.80, 0.22, dashDark);
+    shellMb.addBox(0, -0.20, -1.68, 1.56, 0.42, 0.62, [0.055, 0.07, 0.095]);
+    // Sloped center throttle quadrant pedestal & side cheek consoles (flush around MFD edges)
+    shellMb.addBox(0.10, -0.09, -1.62, 0.24, 0.18, 0.42, dashLeather);
+    shellMb.addBox(-0.74, 0.12, -1.64, 0.16, 0.68, 1.18, dashDark);
+    shellMb.addBox(0.74, 0.12, -1.64, 0.16, 0.68, 1.18, dashDark);
 
-    // Sleek angled canopy struts
-    shellMb.addBox(-0.68, 0.80, -1.94, 0.045, 0.72, 0.055, strutCol);
-    shellMb.addBox(0.68, 0.80, -1.94, 0.045, 0.72, 0.055, strutCol);
-    shellMb.addBox(0, 1.14, -1.80, 1.40, 0.055, 0.10, strutCol);
-    // HUD combiner glass frame brackets on top of glare shield
-    shellMb.addBox(-0.20, 0.56, -2.04, 0.018, 0.20, 0.018, [0.26, 0.34, 0.42]);
-    shellMb.addBox(0.20, 0.56, -2.04, 0.018, 0.20, 0.018, [0.26, 0.34, 0.42]);
+    // Tapered canopy corner A-pillars & upper brow
+    shellMb.addBox(-0.69, 0.82, -1.92, 0.042, 0.76, 0.055, strutCol);
+    shellMb.addBox(0.69, 0.82, -1.92, 0.042, 0.76, 0.055, strutCol);
+    shellMb.addBox(0, 1.15, -1.78, 1.44, 0.055, 0.10, strutCol);
+    // Slim optical HUD combiner brackets & tinted combiner rim atop glare shield
+    shellMb.addBox(-0.22, 0.56, -1.96, 0.012, 0.19, 0.014, [0.28, 0.36, 0.44]);
+    shellMb.addBox(0.22, 0.56, -1.96, 0.012, 0.19, 0.014, [0.28, 0.36, 0.44]);
+    shellMb.addBox(0, 0.482, -1.96, 0.46, 0.016, 0.036, [0.16, 0.22, 0.28]);
 
-    // Visible aircraft nose cowling & wing roots outside windshield
+    // Visible sculpted nose cowling, orange center sighting stripe & twin wing roots
     shellMb.addBox(0, 0.26, -2.95, 0.96, 0.22, 1.55, noseHood);
     shellMb.addBox(0, 0.375, -2.95, 0.20, 0.02, 1.50, orangeStripe);
     shellMb.addBox(-1.95, 0.36, -2.2, 1.15, 0.14, 1.1, [0.92, 0.94, 0.97]);
@@ -51,28 +55,28 @@ export class CockpitView {
 
     this.shellMesh = renderer.uploadMesh(shellMb.toMeshData());
 
-    // Control Yoke mesh (sits cleanly below lower dash center-left)
+    // Sculpted dual-grip pilot Control Yoke mesh (positioned cleanly left-lower foreground)
     const yokeMb = new MeshBuilder();
-    yokeMb.addBox(0, 0, 0, 0.32, 0.036, 0.036, [0.16, 0.18, 0.22]);
-    yokeMb.addBox(-0.15, 0.065, 0, 0.038, 0.15, 0.042, [0.10, 0.12, 0.15]);
-    yokeMb.addBox(0.15, 0.065, 0, 0.038, 0.15, 0.042, [0.10, 0.12, 0.15]);
-    yokeMb.addBox(0, -0.09, -0.04, 0.044, 0.18, 0.044, [0.22, 0.25, 0.30]);
-    yokeMb.addBox(0, 0.01, 0.024, 0.075, 0.032, 0.018, orangeStripe);
+    yokeMb.addBox(0, 0, 0, 0.30, 0.032, 0.032, [0.14, 0.16, 0.20]);
+    yokeMb.addBox(-0.14, 0.055, 0, 0.034, 0.13, 0.038, [0.09, 0.11, 0.14]);
+    yokeMb.addBox(0.14, 0.055, 0, 0.034, 0.13, 0.038, [0.09, 0.11, 0.14]);
+    yokeMb.addBox(0, -0.08, -0.04, 0.040, 0.16, 0.040, [0.20, 0.24, 0.28]);
+    yokeMb.addBox(0, 0.008, 0.020, 0.068, 0.028, 0.016, orangeStripe);
     this.yokeMesh = renderer.uploadMesh(yokeMb.toMeshData());
 
-    // Twin Throttle Lever mesh (center console)
+    // Twin Throttle Lever mesh recessed cleanly on center console
     const thrMb = new MeshBuilder();
-    thrMb.addBox(-0.028, 0.055, 0, 0.015, 0.13, 0.015, [0.76, 0.80, 0.84]);
-    thrMb.addBox(0.028, 0.055, 0, 0.015, 0.13, 0.015, [0.76, 0.80, 0.84]);
-    thrMb.addBox(0, 0.12, 0, 0.10, 0.030, 0.036, orangeStripe);
+    thrMb.addBox(-0.024, 0.042, 0, 0.012, 0.095, 0.012, [0.76, 0.80, 0.84]);
+    thrMb.addBox(0.024, 0.042, 0, 0.012, 0.095, 0.012, [0.76, 0.80, 0.84]);
+    thrMb.addBox(0, 0.092, 0, 0.086, 0.024, 0.030, orangeStripe);
     this.throttleMesh = renderer.uploadMesh(thrMb.toMeshData());
 
-    // Illuminated 3D Instrument Panel positioned clearly IN FRONT of the backing dash
+    // Illuminated 3D Instrument Panel flush against sculpted dashboard housing
     const positions = new Float32Array([
-      -0.64, 0.04, -1.80,
-       0.64, 0.04, -1.80,
-       0.64, 0.425, -1.89,
-      -0.64, 0.425, -1.89,
+      -0.64, 0.035, -1.795,
+       0.64, 0.035, -1.795,
+       0.64, 0.422, -1.875,
+      -0.64, 0.422, -1.875,
     ]);
     const uvs = new Float32Array([
       0, 1,
@@ -90,104 +94,153 @@ export class CockpitView {
     const h = this.panelCanvas.height;
     const t = physics.telemetry;
 
-    // Brushed slate cockpit instrument panel backdrop
-    ctx.fillStyle = '#0a121b';
+    // Textured anodized aluminum instrument panel backdrop with recessed screw rivets
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, '#141f2b');
+    bgGrad.addColorStop(0.5, '#0c151f');
+    bgGrad.addColorStop(1, '#081018');
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle bezel lines & rivets
-    ctx.strokeStyle = '#24384d';
+    // Subtle brushed horizontal grain & recessed instrument mounting plate border
+    ctx.strokeStyle = 'rgba(130, 175, 210, 0.08)';
+    ctx.lineWidth = 1;
+    for (let gy = 14; gy < h; gy += 6) {
+      ctx.beginPath(); ctx.moveTo(10, gy); ctx.lineTo(w - 10, gy); ctx.stroke();
+    }
+    ctx.strokeStyle = '#334d66';
     ctx.lineWidth = 3;
     ctx.strokeRect(8, 8, w - 16, h - 16);
+    for (const [rx, ry] of [[22, 22], [w - 22, 22], [22, h - 22], [w - 22, h - 22], [656, 22], [656, 272]]) {
+      ctx.beginPath(); ctx.arc(rx, ry, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#25394c'; ctx.fill();
+      ctx.strokeStyle = '#5c7c99'; ctx.lineWidth = 1.2; ctx.stroke();
+    }
 
-    // 1. Airspeed Indicator (IAS Dial)
-    this.drawDial(ctx, 128, 172, 92, 'IAS KT', Math.round(t.iasKt), t.iasKt / 240, [
+    // 1. Airspeed Indicator (IAS Dial with brushed metallic bezel & V-speed arcs)
+    this.drawDial(ctx, 126, 152, 92, 'IAS KT', Math.round(t.iasKt), t.iasKt / 240, [
       { from: 0.18, to: 0.44, col: '#ffffff' },
       { from: 0.25, to: 0.78, col: '#4bf2a1' },
       { from: 0.78, to: 0.92, col: '#ffbe4f' },
       { from: 0.92, to: 1.0, col: '#ff5260' },
-    ]);
+    ], null);
 
-    // 2. Artificial Horizon (Attitude Director Indicator)
-    this.drawAttitudeBall(ctx, 344, 172, 98, t.pitchDeg, t.rollDeg);
+    // 2. Artificial Horizon (Attitude Director Indicator with bank scale & flight director)
+    this.drawAttitudeBall(ctx, 340, 152, 98, t.pitchDeg, t.rollDeg);
 
-    // 3. Altimeter Dial
-    this.drawDial(ctx, 560, 172, 92, 'ALT FT', Math.round(t.altFt), (t.altFt % 2000) / 2000, [
+    // 3. Dual-Needle Barometric Altimeter (100ft + 1000ft hands & QNH 1013)
+    this.drawDial(ctx, 554, 152, 92, 'ALT FT', Math.round(t.altFt), (t.altFt % 1000) / 1000, [
       { from: 0, to: 1, col: '#5ee7ff' },
-    ]);
+    ], (t.altFt % 10000) / 10000);
 
-    // 4. Center-Right Moving Map & HSI MFD Screen
-    this.drawMfdScreen(ctx, 684, 34, 314, 232, physics, mission, objective, papiWhites);
+    // 4. Center-Right Live Topographic Terrain-Contour Moving Map & HSI MFD
+    this.drawMfdScreen(ctx, 676, 22, 326, 246, physics, mission, objective, papiWhites);
 
     // 5. Bottom Illuminated Annunciator & Engine/Fuel Strip
-    ctx.fillStyle = '#070e16';
-    ctx.fillRect(24, 286, w - 48, 76);
-    ctx.strokeStyle = '#1f364c';
+    ctx.fillStyle = '#070f18';
+    ctx.fillRect(22, 282, w - 44, 82);
+    ctx.strokeStyle = '#28425c';
     ctx.lineWidth = 2;
-    ctx.strokeRect(24, 286, w - 48, 76);
+    ctx.strokeRect(22, 282, w - 44, 82);
 
-    this.drawBarGauge(ctx, 42, 302, 165, 18, 'RPM / THR', Math.round(physics.throttle * 100), '%', '#5ee7ff');
-    this.drawBarGauge(ctx, 224, 302, 165, 18, 'FUEL', Math.round(physics.fuel), '%', physics.fuel < 20 ? '#ff5260' : '#ffbe4f');
-    this.drawBarGauge(ctx, 406, 302, 165, 18, 'AIRFRAME', Math.round(physics.hull), '%', physics.hull < 40 ? '#ff5260' : '#4bf2a1');
+    this.drawBarGauge(ctx, 38, 298, 166, 18, 'RPM / THR', Math.round(physics.throttle * 100), '%', '#5ee7ff');
+    this.drawBarGauge(ctx, 220, 298, 166, 18, 'FUEL', Math.round(physics.fuel), '%', physics.fuel < 20 ? '#ff5260' : '#ffbe4f');
+    this.drawBarGauge(ctx, 402, 298, 166, 18, 'AIRFRAME', Math.round(physics.hull), '%', physics.hull < 40 ? '#ff5260' : '#4bf2a1');
 
-    // Illuminated LED status pills
+    // Illuminated recessed annunciator pills
     const pills = [
-      { label: `GEAR ${physics.gearDown ? 'DN' : 'UP'}`, active: physics.gearDown, col: '#4bf2a1' },
+      { label: physics.gearDown ? 'GEAR 3GRN' : 'GEAR UP', active: physics.gearDown, col: '#4bf2a1' },
       { label: `FLAP ${FLAP_STEPS[physics.flapIdx]}°`, active: physics.flapIdx > 0, col: '#5ee7ff' },
       { label: 'STALL', active: t.stallWarning, col: '#ff5260' },
-      { label: 'PAPI', active: papiWhites === 2, col: '#ffbe4f' },
+      { label: papiWhites === 2 ? 'GS ON' : `PAPI ${papiWhites}W`, active: papiWhites === 2, col: '#ffbe4f' },
     ];
-    let px = 594;
+    let px = 590;
     for (const p of pills) {
-      ctx.fillStyle = p.active ? p.col : '#162434';
-      ctx.fillRect(px, 304, 92, 42);
-      ctx.strokeStyle = p.active ? '#ffffff' : '#2a4056';
-      ctx.strokeRect(px, 304, 92, 42);
-      ctx.fillStyle = p.active ? '#061019' : '#6f8aa6';
+      ctx.fillStyle = p.active ? p.col : '#142231';
+      ctx.fillRect(px, 300, 94, 44);
+      ctx.strokeStyle = p.active ? '#ffffff' : '#2e465e';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(px, 300, 94, 44);
+      ctx.fillStyle = p.active ? '#051018' : '#738fa8';
       ctx.font = 'bold 14px Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText(p.label, px + 46, 330);
-      px += 100;
+      ctx.fillText(p.label, px + 47, 327);
+      px += 102;
     }
 
     this.renderer.updateDynamicTexture(this.panelTexture, this.panelCanvas);
   }
 
-  drawDial(ctx, cx, cy, r, label, value, norm, arcs) {
+  drawDial(ctx, cx, cy, r, label, value, norm, arcs, secondNorm) {
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = '#060c14';
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#314c66';
-    ctx.stroke();
+    // Recessed square instrument housing with 4 corner screws (looks physically bolted in!)
+    const box = r + 9;
+    ctx.fillStyle = '#0f1924';
+    ctx.fillRect(cx - box, cy - box, box * 2, box * 2);
+    ctx.strokeStyle = '#263a4f';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(cx - box, cy - box, box * 2, box * 2);
+    for (const [sx, sy] of [[-box + 9, -box + 9], [box - 9, -box + 9], [-box + 9, box - 9], [box - 9, box - 9]]) {
+      ctx.beginPath(); ctx.arc(cx + sx, cy + sy, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#3c556e'; ctx.fill();
+    }
 
-    const startA = Math.PI * 0.75;
-    const sweepA = Math.PI * 1.5;
+    // Metallic bevel ring + deep recessed dial face
+    const rimGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+    rimGrad.addColorStop(0, '#5a7894');
+    rimGrad.addColorStop(0.5, '#1d2f42');
+    rimGrad.addColorStop(1, '#415c75');
+    ctx.beginPath(); ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+    ctx.fillStyle = rimGrad; ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
+    ctx.fillStyle = '#050b12';
+    ctx.fill();
+
+    const startA = secondNorm != null ? -Math.PI * 0.5 : Math.PI * 0.75;
+    const sweepA = secondNorm != null ? Math.PI * 2 : Math.PI * 1.5;
 
     for (const arc of arcs) {
       ctx.beginPath();
-      ctx.arc(cx, cy, r - 11, startA + arc.from * sweepA, startA + arc.to * sweepA);
+      ctx.arc(cx, cy, r - 12, startA + arc.from * sweepA, startA + arc.to * sweepA);
       ctx.strokeStyle = arc.col;
-      ctx.lineWidth = 6;
+      ctx.lineWidth = 5.5;
       ctx.stroke();
     }
 
-    // Ticks
-    for (let i = 0; i <= 12; i++) {
-      const a = startA + (i / 12) * sweepA;
+    // Precision tick marks & numeric dial labels
+    const ticks = secondNorm != null ? 10 : 12;
+    for (let i = 0; i <= ticks; i++) {
+      if (secondNorm != null && i === ticks) continue;
+      const a = startA + (i / ticks) * sweepA;
+      const major = secondNorm != null ? true : i % 3 === 0;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * (r - 22), cy + Math.sin(a) * (r - 22));
+      ctx.moveTo(cx + Math.cos(a) * (r - (major ? 24 : 18)), cy + Math.sin(a) * (r - (major ? 24 : 18)));
       ctx.lineTo(cx + Math.cos(a) * (r - 6), cy + Math.sin(a) * (r - 6));
-      ctx.strokeStyle = i % 3 === 0 ? '#dff3ff' : '#6b8aa6';
-      ctx.lineWidth = i % 3 === 0 ? 3 : 1.5;
+      ctx.strokeStyle = major ? '#e4f5ff' : '#6f8ea8';
+      ctx.lineWidth = major ? 2.8 : 1.5;
       ctx.stroke();
+      if (secondNorm != null) {
+        ctx.fillStyle = '#b4d6f0';
+        ctx.font = 'bold 12px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(String(i), cx + Math.cos(a) * (r - 34), cy + Math.sin(a) * (r - 34) + 4);
+      }
     }
 
-    // Glowing needle
+    // Secondary 1000-ft pointer for Altimeter
+    if (secondNorm != null) {
+      const a2 = startA + clamp(secondNorm, 0, 1) * sweepA;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a2) * (r - 40), cy + Math.sin(a2) * (r - 40));
+      ctx.strokeStyle = '#5ee7ff'; ctx.lineWidth = 6; ctx.stroke();
+    }
+
+    // Primary high-contrast backlit pointer needle
     const angle = startA + clamp(norm, 0, 1) * sweepA;
     ctx.beginPath();
-    ctx.moveTo(cx, cy);
+    ctx.moveTo(cx - Math.cos(angle) * 14, cy - Math.sin(angle) * 14);
     ctx.lineTo(cx + Math.cos(angle) * (r - 18), cy + Math.sin(angle) * (r - 18));
     ctx.strokeStyle = '#ffbe4f';
     ctx.lineWidth = 4;
@@ -199,19 +252,27 @@ export class CockpitView {
     ctx.fill();
 
     // Digital readout window
-    ctx.fillStyle = '#0f2133';
-    ctx.fillRect(cx - 42, cy + 28, 84, 30);
+    ctx.fillStyle = '#0c1d2e';
+    ctx.fillRect(cx - 40, cy + 24, 80, 28);
     ctx.strokeStyle = '#5ee7ff';
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(cx - 42, cy + 28, 84, 30);
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(cx - 40, cy + 24, 80, 28);
     ctx.fillStyle = '#5ee7ff';
-    ctx.font = 'bold 20px Consolas, monospace';
+    ctx.font = 'bold 19px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(String(value), cx, cy + 50);
+    ctx.fillText(String(value), cx, cy + 44);
 
     ctx.fillStyle = '#9cc0dc';
-    ctx.font = 'bold 13px Consolas, monospace';
-    ctx.fillText(label, cx, cy - 30);
+    ctx.font = 'bold 12px Consolas, monospace';
+    ctx.fillText(secondNorm != null ? 'ALT · 1013' : label, cx, cy - 28);
+
+    // Subtle diagonal glass glare reflection across the instrument face
+    const sheen = ctx.createLinearGradient(cx - r, cy - r, cx + r * 0.4, cy + r * 0.3);
+    sheen.addColorStop(0, 'rgba(210, 240, 255, 0.16)');
+    sheen.addColorStop(0.45, 'rgba(210, 240, 255, 0.03)');
+    sheen.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.beginPath(); ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
+    ctx.fillStyle = sheen; ctx.fill();
     ctx.restore();
   }
 
@@ -285,14 +346,38 @@ export class CockpitView {
     ctx.fillText(`NAV MFD · HDG ${String(Math.round(physics.telemetry.headingDeg)).padStart(3, '0')}°`, x + 12, y + 22);
 
     const cx = x + w * 0.5;
-    const cy = y + h * 0.56;
-    const scale = 0.045;
+    const cy = y + h * 0.54;
+    const scale = 0.052;
     const hdgRad = physics.telemetry.headingDeg * DEG2RAD;
 
-    // Range rings
-    ctx.strokeStyle = 'rgba(94, 231, 255, 0.24)';
+    // Live procedural topographic fjord terrain elevation overlay inside MFD display!
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 4, y + 28, w - 8, h - 56);
+    ctx.clip();
+    const cell = 11;
+    const sinH = Math.sin(hdgRad), cosH = Math.cos(hdgRad);
+    for (let py = y + 28; py < y + h - 28; py += cell) {
+      for (let px = x + 4; px < x + w - 4; px += cell) {
+        const rgt = (px - cx) / scale;
+        const fwd = (cy - py) / scale;
+        const wx = physics.pos[0] + fwd * sinH + rgt * cosH;
+        const wz = physics.pos[2] - fwd * cosH + rgt * sinH;
+        const th = getTerrainHeight(wx, wz);
+        if (th <= 0.3) ctx.fillStyle = '#061c2e';
+        else if (th < 35) ctx.fillStyle = '#0f3628';
+        else if (th < 95) ctx.fillStyle = '#2d4623';
+        else if (th < 155) ctx.fillStyle = '#544524';
+        else ctx.fillStyle = '#6c5334';
+        ctx.fillRect(px, py, cell + 1, cell + 1);
+      }
+    }
+    ctx.restore();
+
+    // Compass rose & range rings
+    ctx.strokeStyle = 'rgba(94, 231, 255, 0.34)';
     ctx.lineWidth = 1.2;
-    for (const rr of [34, 68]) {
+    for (const rr of [36, 72]) {
       ctx.beginPath();
       ctx.arc(cx, cy, rr, 0, Math.PI * 2);
       ctx.stroke();
@@ -382,15 +467,15 @@ export class CockpitView {
     const baseModel = mat4FromTRS(physics.pos, physics.quat);
     renderer.drawSolid(this.shellMesh, baseModel, { specPower: 24, specStrength: 0.28 });
 
-    // Animated Yoke positioned cleanly below left-side gauges
+    // Animated Yoke recessed smoothly below lower left panel (natural pilot grip view)
     const yokeTilt = quatFromAxisAngle([0, 0, 1], -physics.controlVisual.roll * 0.55);
-    const yokeZ = -1.58 - physics.controlVisual.pitch * 0.07;
-    const yokeM = mat4Mul(baseModel, mat4FromTRS([-0.26, -0.02, yokeZ], yokeTilt));
+    const yokeZ = -1.56 - physics.controlVisual.pitch * 0.06;
+    const yokeM = mat4Mul(baseModel, mat4FromTRS([-0.28, -0.10, yokeZ], yokeTilt));
     renderer.drawSolid(this.yokeMesh, yokeM);
 
-    // Animated Throttle Lever on center pedestal
-    const thrRot = quatFromAxisAngle([1, 0, 0], (0.5 - physics.throttle) * 0.75);
-    const thrM = mat4Mul(baseModel, mat4FromTRS([0.08, -0.06, -1.62], thrRot));
+    // Animated Throttle Lever recessed on center console pedestal
+    const thrRot = quatFromAxisAngle([1, 0, 0], (0.5 - physics.throttle) * 0.72);
+    const thrM = mat4Mul(baseModel, mat4FromTRS([0.10, -0.05, -1.62], thrRot));
     renderer.drawSolid(this.throttleMesh, thrM);
 
     // Glowing Instrument Panel Texture Quad

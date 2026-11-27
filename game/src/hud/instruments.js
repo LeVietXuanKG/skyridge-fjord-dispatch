@@ -4,6 +4,7 @@
 import { clamp, DEG2RAD, projectWorldPoint, vAdd, vScale, vSub, vLen } from '../math/vec3.js';
 import { FLAP_STEPS } from '../aircraft/aerodynamics.js';
 import { computePapiWhites } from '../world/airfield.js';
+import { getTerrainHeight } from '../world/terrain.js';
 
 export class AvionicsHud {
   constructor(canvas) {
@@ -34,6 +35,11 @@ export class AvionicsHud {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
+    // Slanted storm rain streaks in squall atmosphere (reactive to roll & airspeed)
+    if (mission?.atmosphere === 'storm' && !debriefShown) {
+      this.drawStormRain(ctx, w, h, t.rollDeg, t.iasKt);
+    }
+
     // Subtle high-G peripheral vignette
     if (Math.abs(t.gLoad) > 2.8) {
       const intensity = clamp((Math.abs(t.gLoad) - 2.8) / 4.0, 0, 0.45);
@@ -44,39 +50,34 @@ export class AvionicsHud {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // 1. Center Pitch Ladder, Bank Arc & Flight Path Vector (clipped inside windshield in COCKPIT mode)
+    // Hide busy flight tapes during final Landing / Crash Debrief so aircraft & telemetry card breathe cleanly
     if (!debriefShown) {
-      const ladderCy = camMode === 'COCKPIT' ? h * 0.28 : h * 0.47;
+      // 1. Center Pitch Ladder, Bank Arc & Flight Path Vector (clipped inside windshield in COCKPIT mode)
+      const ladderCy = camMode === 'COCKPIT' ? h * 0.27 : h * 0.46;
       this.drawPitchLadder(ctx, w * 0.5, ladderCy, t.pitchDeg, t.rollDeg, camMode);
       this.drawFlightPathVector(ctx, physics, viewProj, w, h);
       if (objective?.pos) {
         this.drawWaypointDiamond(ctx, physics.pos, objective, viewProj, w, h);
       }
-    }
 
-    // 3. Top Heading Compass Tape
-    this.drawHeadingTape(ctx, w * 0.5, 58, t.headingDeg, physics.pos, objective);
+      // 3. Top Heading Compass Tape
+      this.drawHeadingTape(ctx, w * 0.5, 58, t.headingDeg, physics.pos, objective);
 
-    // 4. Left Airspeed Tape (IAS KT)
-    this.drawSpeedTape(ctx, 24, h * 0.5 - 118, 86, 236, t.iasKt, t.stallWarning, t.overspeedWarning);
+      // 4. Left Airspeed Tape (IAS KT)
+      this.drawSpeedTape(ctx, 24, h * 0.5 - 118, 86, 236, t.iasKt, t.stallWarning, t.overspeedWarning);
 
-    // 5. Right Altitude Tape (ALT FT + AGL + VSI)
-    this.drawAltitudeTape(ctx, w - 116, h * 0.5 - 118, 92, 236, t.altFt, t.aglFt, t.vsiFpm);
+      // 5. Right Altitude Tape (ALT FT + AGL + VSI)
+      this.drawAltitudeTape(ctx, w - 116, h * 0.5 - 118, 92, 236, t.altFt, t.aglFt, t.vsiFpm);
 
-    // 6. Bottom-Left Lit Avionics & Systems Cluster (visible in Chase & Flyby; compact in Cockpit)
-    if (camMode !== 'COCKPIT') {
-      this.drawSystemsCluster(ctx, 22, h - 166, physics, papiWhites);
-    } else {
-      this.drawCompactCockpitStatus(ctx, 22, h - 90, physics, papiWhites);
-    }
-
-    // 7. Bottom-Right Live Fjord Navigation Radar (ND)
-    if (camMode !== 'COCKPIT') {
-      this.drawFjordRadar(ctx, w - 184, h - 184, 162, physics, targets, objective);
+      // 6. Bottom-Left Lit Avionics & Systems Cluster (Chase & Flyby only — 3D cockpit shows its own lit gauges!)
+      if (camMode !== 'COCKPIT') {
+        this.drawSystemsCluster(ctx, 22, h - 166, physics, papiWhites);
+        this.drawFjordRadar(ctx, w - 184, h - 184, 162, physics, targets, objective);
+      }
     }
 
     // 8. Virtual Mouse Yoke Reticle when active
-    if (mouseYoke) {
+    if (mouseYoke && !debriefShown) {
       const rx = w * 0.5 + yokeNorm.x * 110;
       const ry = h * 0.47 + yokeNorm.y * 90;
       ctx.strokeStyle = 'rgba(255, 190, 79, 0.8)';
@@ -86,6 +87,24 @@ export class AvionicsHud {
       ctx.stroke();
     }
 
+    ctx.restore();
+  }
+
+  drawStormRain(ctx, w, h, rollDeg, iasKt) {
+    ctx.save();
+    const slant = -0.26 - clamp(rollDeg, -35, 35) * 0.008;
+    const len = 32 + clamp(iasKt, 60, 180) * 0.18;
+    ctx.strokeStyle = 'rgba(218, 235, 250, 0.22)';
+    ctx.lineWidth = 1.25;
+    const tShift = (performance.now() * 0.6) % 1000;
+    ctx.beginPath();
+    for (let i = 0; i < 88; i++) {
+      const rx = ((i * 173.3 + tShift * (0.4 + (i % 5) * 0.12)) % (w + 140)) - 70;
+      const ry = ((i * 97.7 + tShift * (1.1 + (i % 4) * 0.25)) % (h + 120)) - 60;
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx + slant * len, ry + len);
+    }
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -511,6 +530,23 @@ export class AvionicsHud {
     ctx.beginPath();
     ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
     ctx.clip();
+
+    // Live synthetic topographic fjord coastline & ridge elevation shading inside ND radar
+    const step = 8;
+    const sinH = Math.sin(hdgRad), cosH = Math.cos(hdgRad);
+    for (let py = cy - r; py < cy + r; py += step) {
+      for (let px = cx - r; px < cx + r; px += step) {
+        const rgt = (px - cx) / scale;
+        const fwd = (cy - py) / scale;
+        const wx = physics.pos[0] + fwd * sinH + rgt * cosH;
+        const wz = physics.pos[2] - fwd * cosH + rgt * sinH;
+        const th = getTerrainHeight(wx, wz);
+        if (th > 0.4) {
+          ctx.fillStyle = th > 120 ? 'rgba(130, 108, 66, 0.42)' : th > 45 ? 'rgba(42, 92, 62, 0.36)' : 'rgba(22, 66, 56, 0.34)';
+          ctx.fillRect(px, py, step + 1, step + 1);
+        }
+      }
+    }
 
     // Range rings & crosshair
     ctx.strokeStyle = 'rgba(94, 231, 255, 0.2)';

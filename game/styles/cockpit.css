@@ -126,7 +126,7 @@ html, body {
 
 #alert-stack {
   position: absolute;
-  top: 92px;
+  top: 112px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -403,6 +403,25 @@ html, body {
 
 .debrief-summary.crash {
   border-left-color: var(--danger);
+}
+
+.debrief-profile {
+  margin-bottom: 14px;
+  padding: 8px 10px 4px;
+  background: rgba(8, 19, 32, 0.85);
+  border: 1px solid rgba(120, 215, 255, 0.24);
+  border-radius: 7px;
+}
+
+.profile-head {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--cyan);
+  margin-bottom: 2px;
 }
 
 .metrics-grid {

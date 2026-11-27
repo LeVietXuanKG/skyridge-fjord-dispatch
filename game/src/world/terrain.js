@@ -224,29 +224,25 @@ export function buildOceanMesh(renderer, size = 11000, segments = 88) {
 
 export function buildCloudLayer(renderer) {
   const mb = new MeshBuilder();
-  const topCol = [1.0, 0.96, 0.91];
-  const baseCol = [0.68, 0.74, 0.84];
+  const topCol = [1.0, 0.98, 0.94];
+  const baseCol = [0.80, 0.84, 0.90];
 
+  // High-altitude smooth alpine cloud puffs well above ridge flight paths (pairs with volumetric SKY_FRAG deck)
   const clusters = [
-    [-1480, 340, -680, 1.25],
-    [-980, 380, 620, 1.15],
-    [-540, 320, -880, 1.05],
-    [160, 390, -760, 1.2],
-    [760, 345, -420, 1.1],
-    [1080, 370, 520, 1.3],
-    [-1840, 400, 160, 1.35],
-    [350, 340, 960, 1.2],
-    [-1200, 360, -1420, 1.25],
-    [1460, 390, -1080, 1.2],
-    [-280, 390, 1340, 1.15],
-    [1720, 330, 120, 1.35],
+    [-1680, 490, -880, 1.35],
+    [-1120, 530, 820, 1.25],
+    [-420, 510, -1180, 1.15],
+    [340, 540, -960, 1.3],
+    [980, 495, -520, 1.2],
+    [1280, 520, 680, 1.4],
+    [-1980, 540, 260, 1.4],
+    [480, 510, 1180, 1.25],
   ];
 
   for (const [cx, cy, cz, s] of clusters) {
-    mb.addEllipsoid(cx, cy, cz, 125 * s, 22 * s, 72 * s, 5, 10, topCol, baseCol);
-    mb.addEllipsoid(cx - 56 * s, cy + 14 * s, cz - 14 * s, 78 * s, 26 * s, 54 * s, 5, 10, topCol, baseCol);
-    mb.addEllipsoid(cx + 52 * s, cy + 18 * s, cz + 12 * s, 72 * s, 28 * s, 52 * s, 5, 10, topCol, baseCol);
-    mb.addEllipsoid(cx + 6 * s, cy + 30 * s, cz - 6 * s, 54 * s, 24 * s, 44 * s, 5, 10, topCol, baseCol);
+    mb.addEllipsoid(cx, cy, cz, 150 * s, 18 * s, 84 * s, 9, 16, topCol, baseCol);
+    mb.addEllipsoid(cx - 64 * s, cy + 12 * s, cz - 16 * s, 92 * s, 22 * s, 62 * s, 9, 16, topCol, baseCol);
+    mb.addEllipsoid(cx + 58 * s, cy + 15 * s, cz + 14 * s, 88 * s, 24 * s, 58 * s, 9, 16, topCol, baseCol);
   }
 
   return renderer.uploadMesh(mb.toMeshData());

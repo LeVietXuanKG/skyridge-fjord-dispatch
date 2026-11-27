@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skyridge: Fjord Dispatch — SR-42 Kestrel Flight Simulator</title>
+  <link rel="stylesheet" href="./styles/cockpit.css" />
+</head>
+<body>
+  <div id="flight-shell">
+    <canvas id="gl-canvas" aria-label="3D Flight View"></canvas>
+    <canvas id="hud-canvas" aria-label="Avionics HUD Overlay"></canvas>
+
+    <header id="top-strip">
+      <div class="brand-badge">
+        <span class="callsign">SR-42 KESTREL</span>
+        <span class="sep">|</span>
+        <span id="mission-tag">MISSION 1 · FJORD APPROACH</span>
+      </div>
+      <div id="objective-banner">FLY THROUGH CANYON RINGS (0/6) AND LAND RWY 09</div>
+      <div class="quick-controls">
+        <button id="btn-cam" type="button" title="Cycle Camera (C)">CAM: CHASE</button>
+        <button id="btn-yoke" type="button" title="Toggle Mouse Yoke (M)">YOKE: KEY</button>
+        <button id="btn-audio" type="button" title="Toggle Avionics Audio">SFX: ON</button>
+        <button id="btn-menu" type="button" title="Sortie Briefing (Esc)">SORTIES</button>
+      </div>
+    </header>
+
+    <aside id="alert-stack" aria-live="polite"></aside>
+
+    <footer id="control-ribbon">
+      <span><b>W/S</b> Pitch</span>
+      <span><b>A/D</b> Roll</span>
+      <span><b>Q/E</b> Rudder</span>
+      <span><b>Shift/Ctrl</b> Throttle</span>
+      <span><b>V</b> Flaps</span>
+      <span><b>G</b> Gear</span>
+      <span><b>B</b> Brake</span>
+      <span><b>C</b> Cockpit/Chase</span>
+      <span><b>Space</b> Drop/Boost</span>
+      <span><b>R</b> Restart</span>
+    </footer>
+
+    <section id="briefing-overlay" class="modal-backdrop hidden">
+      <div class="modal-card briefing-card">
+        <div class="card-kicker">NORDHAVEN ARCHIPELAGO · AVIATION DISPATCH</div>
+        <h1>SKYRIDGE: FJORD DISPATCH</h1>
+        <p class="subtitle">
+          Pilot the twin-turboprop <strong>SR-42 Kestrel</strong> across alpine fjords.
+          Manage airspeed, flaps, fuel burn, crosswinds, and airframe integrity through target corridors to Nordhaven Runway 09.
+        </p>
+
+        <div id="mission-grid" class="mission-grid"></div>
+
+        <div class="briefing-footer">
+          <div class="keys-summary">
+            <span>Mouse Yoke (M) or WASD/Arrows</span>
+            <span>Shift/Ctrl Throttle · V Flaps · G Gear · B Brake · C Cockpit</span>
+          </div>
+          <button id="btn-launch" class="primary-btn" type="button">LAUNCH SORTIE</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="debrief-overlay" class="modal-backdrop hidden">
+      <div class="modal-card debrief-card">
+        <div class="debrief-header">
+          <div>
+            <div id="debrief-kicker" class="card-kicker">NORDHAVEN RWY 09 · FLIGHT TELEMETRY</div>
+            <h2 id="debrief-title">TOUCHDOWN COMPLETE</h2>
+          </div>
+          <div id="debrief-grade" class="grade-badge">S</div>
+        </div>
+        <p id="debrief-summary" class="debrief-summary"></p>
+        <div id="debrief-metrics" class="metrics-grid"></div>
+        <div class="debrief-actions">
+          <button id="btn-retry" class="secondary-btn" type="button">FLY AGAIN (R)</button>
+          <button id="btn-next" class="primary-btn" type="button">NEXT SORTIE</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

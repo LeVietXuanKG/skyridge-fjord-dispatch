@@ -1,0 +1,6 @@
+[
+  { "name": "1-approach-chase.jpg", "query": "?shot=approach&seed=42" },
+  { "name": "2-cockpit-instruments.jpg", "query": "?shot=cockpit&seed=42" },
+  { "name": "3-storm-sortie.jpg", "query": "?shot=storm&seed=42" },
+  { "name": "4-landing-debrief.jpg", "query": "?shot=debrief&seed=42" }
+]
